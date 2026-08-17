@@ -41,6 +41,9 @@ auto print_histogram_core(
   if (!std::isnan(pre_max)) {
     max = pre_max;
   }
+  if (max < min) {
+    throw std::runtime_error("[histo error] max < min\n");
+  }
 
   // bucket_width = (max - min) / num_buckets
   // [min + 0 * (max - min) / num_buckets, min + 1 * (max - min) / num_buckets]
@@ -50,60 +53,90 @@ auto print_histogram_core(
   // (                                   , max]
 
   std::size_t num_out = 0;
-  std::vector<std::size_t> counter(num_buckets, 0);
+  if (max - min != 0) {
+    std::vector<std::size_t> counter(num_buckets, 0);
 #pragma omp parallel reduction(+: num_out)
-  {
-    std::vector<std::size_t> local_counter(num_buckets, 0);
-    for (std::size_t i = omp_get_thread_num(); i < len; i += omp_get_num_threads()) {
-      const auto v = pre_process(ptr[i]);
+    {
+      std::vector<std::size_t> local_counter(num_buckets, 0);
+      for (std::size_t i = omp_get_thread_num(); i < len; i += omp_get_num_threads()) {
+        const auto v = pre_process(ptr[i]);
 
-      if (min <= v && v <= max) {
-        auto index = static_cast<std::size_t>(num_buckets * (v - min) / (max - min));
-        if (index >= num_buckets) {
-          index = num_buckets - 1;
+        if (min <= v && v <= max) {
+          auto index = static_cast<std::size_t>(num_buckets * (v - min) / (max - min));
+          if (index >= num_buckets) {
+            index = num_buckets - 1;
+          }
+          local_counter[index]++;
+        } else {
+          num_out++;
         }
-        local_counter[index]++;
-      } else {
-        num_out++;
       }
-    }
-    for (std::size_t i = 0; i < num_buckets; i++) {
+      for (std::size_t i = 0; i < num_buckets; i++) {
 #pragma omp critical
-      {
-        counter[i] += local_counter[i];
+        {
+          counter[i] += local_counter[i];
+        }
       }
     }
-  }
 
-  std::uint32_t count_width = 0;
-  for (std::size_t i = 0; i < num_buckets; i++) {
-    count_width = std::max(
-        count_width,
-        static_cast<std::uint32_t>(
-            std::floor(std::log10(counter[i])) + 1
-            )
-        );
-  }
-
-  std::size_t acc = 0;
-  for (std::size_t i = 0; i < num_buckets; i++) {
-    const auto range_min = min + i       * static_cast<double>(max - min) / num_buckets;
-    const auto range_max = min + (i + 1) * static_cast<double>(max - min) / num_buckets;
-    if (i == 0) {
-      std::printf("[");
-    } else {
-      std::printf("(");
+    std::uint32_t count_width = 0;
+    for (std::size_t i = 0; i < num_buckets; i++) {
+      count_width = std::max(
+          count_width,
+          static_cast<std::uint32_t>(
+              std::floor(std::log10(counter[i])) + 1
+              )
+          );
     }
-    acc += counter[i];
+
+    std::size_t acc = 0;
+    for (std::size_t i = 0; i < num_buckets; i++) {
+      const auto range_min = min + i       * static_cast<double>(max - min) / num_buckets;
+      const auto range_max = min + (i + 1) * static_cast<double>(max - min) / num_buckets;
+      if (i == 0) {
+        std::printf("[");
+      } else {
+        std::printf("(");
+      }
+      acc += counter[i];
+      std::printf(
+          "%+.5e, %+.5e](%*lu; %e%%; %6.2f%%): ",
+          range_min, range_max,
+          count_width,
+          counter[i],
+          static_cast<double>(counter[i]) / len * 100,
+          static_cast<double>(acc) / len * 100
+          );
+      for (std::size_t j = 0; j < num_total_asterisks * static_cast<double>(counter[i]) / len; j++) {
+        std::printf("*");
+      }
+      std::printf("\n");
+    }
+  } else { // if (max - min == 0)
+    std::size_t num_in = 0;
+#pragma omp parallel reduction(+: num_out, num_in)
+    {
+      std::vector<std::size_t> local_counter(num_buckets, 0);
+      for (std::size_t i = omp_get_thread_num(); i < len; i += omp_get_num_threads()) {
+        const auto v = pre_process(ptr[i]);
+        if (min <= v && v <= max) {
+          num_in++;
+        } else {
+          num_out++;
+        }
+      }
+    }
+    const auto count_width = num_in == 0 ? 2 : static_cast<std::uint32_t>(std::floor(std::log10(num_in))) + 1;
     std::printf(
         "%+.5e, %+.5e](%*lu; %e%%; %6.2f%%): ",
-        range_min, range_max,
+        min, max,
         count_width,
-        counter[i],
-        static_cast<double>(counter[i]) / len * 100,
-        static_cast<double>(acc) / len * 100
+        num_in,
+        static_cast<double>(num_in) / len * 100,
+        static_cast<double>(num_in) / len * 100
         );
-    for (std::size_t j = 0; j < num_total_asterisks * static_cast<double>(counter[i]) / len; j++) {
+
+    for (std::size_t j = 0; j < num_total_asterisks * static_cast<double>(num_in) / len; j++) {
       std::printf("*");
     }
     std::printf("\n");
@@ -141,6 +174,9 @@ auto print_histogram_descrete_int_core(
   }
   if (!std::isnan(pre_max)) {
     max = pre_max;
+  }
+  if (max < min) {
+    throw std::runtime_error("[histo error] max < min\n");
   }
   const std::size_t num_buckets = max - min + 1;
 
