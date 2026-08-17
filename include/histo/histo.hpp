@@ -42,7 +42,9 @@ auto print_histogram_core(
     max = pre_max;
   }
   if (max < min) {
-    throw std::runtime_error("[histo error] max < min\n");
+    std::printf("[histo warn] max(%e) < min(%e)\n", static_cast<double>(max), static_cast<double>(min));
+    std::printf("Out-of-range: %lu\n", len);
+    return;
   }
 
   // bucket_width = (max - min) / num_buckets
@@ -176,8 +178,11 @@ auto print_histogram_descrete_int_core(
     max = pre_max;
   }
   if (max < min) {
-    throw std::runtime_error("[histo error] max < min\n");
+    std::printf("[histo warn] max(%ld) < min(%ld)\n", static_cast<std::int64_t>(max), static_cast<std::int64_t>(min));
+    std::printf("Out-of-range: %lu\n", len);
+    return;
   }
+
   const std::size_t num_buckets = max - min + 1;
 
   std::size_t num_out = 0;
