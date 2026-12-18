@@ -1,5 +1,5 @@
 #pragma once
-#include <iostream>
+#include <cstdio>
 #include <cstdint>
 #include <cmath>
 #include <limits>
@@ -383,33 +383,81 @@ void print_histogram(
 }
 
 namespace utils {
-template <class T>
-std::pair<double, double> calc_mean_and_var(
+template<class T>
+struct stats {
+  T max, min;
+  double mean, var;
+};
+
+template <class T, class Func>
+mtk::histo::utils::stats<T> calc_stats_core(
     const T* const ptr,
-    const std::size_t len
+    const std::size_t len,
+    Func preprocess_func
     ) {
+  T _max = std::numeric_limits<T>::min();
+  T _min = std::numeric_limits<T>::max();
+
   double sum = 0;
-#pragma omp parallel for reduction(+: sum)
+#pragma omp parallel for reduction(+: sum) reduction(min: _min) reduction(max: _max)
   for (std::size_t i = 0; i < len; i++) {
-    sum += ptr[i];
+    const auto v = preprocess_func(ptr[i]);
+    sum += v;
+    _max = std::max(_max, v);
+    _min = std::min(_min, v);
   }
   const auto mean = sum / len;
 
   sum = 0;
 #pragma omp parallel for reduction(+: sum)
   for (std::size_t i = 0; i < len; i++) {
-    const auto v = mean - ptr[i];
+    const auto v = mean - preprocess_func(ptr[i]);
     sum += v * v;
   }
   const auto var = sum / (len - 1);
 
-  return std::make_pair(mean, var);
+  return stats<T>{.max = _max, .min = _min, .mean = mean, .var = var};
 }
+
+template <class T>
+mtk::histo::utils::stats<T> calc_stats(
+    const T* const ptr,
+    const std::size_t len,
+    preprocess_type_t preprocess_type = preprocess_type_t::identity
+    ) {
+  if (preprocess_type == preprocess_type_t::identity) {
+    return calc_stats_core(ptr, len, [](T v) {return v;});
+  } else if (preprocess_type == preprocess_type_t::abs) {
+    return calc_stats_core(ptr, len, [](T v) {return detail::abs(v);});
+  }
+  return mtk::histo::utils::stats<T>{};
+}
+
 template <class T>
 std::pair<double, double> calc_mean_and_var(
-    const std::vector<T>& vec
+    const T* const ptr,
+    const std::size_t len,
+    preprocess_type_t preprocess_type = preprocess_type_t::identity
     ) {
-  return calc_mean_and_var(vec.data(), vec.size());
+  const auto stats = calc_stats(ptr, len, preprocess_type);
+
+  return std::make_pair(stats.mean, stats.var);
+}
+
+template <class T>
+mtk::histo::utils::stats<T> calc_stats(
+    const std::vector<T>& vec,
+    preprocess_type_t preprocess_type = preprocess_type_t::identity
+    ) {
+  return calc_stats(vec.data(), vec.size(), preprocess_type);
+}
+
+template <class T>
+std::pair<double, double> calc_mean_and_var(
+    const std::vector<T>& vec,
+    preprocess_type_t preprocess_type = preprocess_type_t::identity
+    ) {
+  return calc_mean_and_var(vec.data(), vec.size(), preprocess_type);
 }
 } // namespace utils
 } // namespace histo
