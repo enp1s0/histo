@@ -1,5 +1,5 @@
 CXX=g++
-CXXFLAGS=-std=c++17 -I../include -fopenmp
+CXXFLAGS=-std=c++17 -I../include -fopenmp -Wall
 
 TARGET=histo.test
 

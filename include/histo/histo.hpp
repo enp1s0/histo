@@ -131,7 +131,7 @@ auto print_histogram_core(
     const auto count_width = num_in == 0 ? 2 : static_cast<std::uint32_t>(std::floor(std::log10(num_in))) + 1;
     std::printf(
         "%+.5e, %+.5e](%*lu; %e%%; %6.2f%%): ",
-        min, max,
+        static_cast<double>(min), static_cast<double>(max),
         count_width,
         num_in,
         static_cast<double>(num_in) / len * 100,
