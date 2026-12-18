@@ -1,8 +1,8 @@
-#include <iostream>
 #include <random>
 #include <typeinfo>
 #include <type_traits>
 #include <histo/histo.hpp>
+#include <iostream>
 
 template <class T>
 void histo_test(const std::size_t len) {
@@ -50,7 +50,18 @@ auto histo_descrete_int_test(const std::size_t len) -> std::enable_if_t<std::is_
   mtk::histo::print_histogram(params, vec);
 
   const auto [mean, var] = mtk::histo::utils::calc_mean_and_var(vec.data(), vec.size());
-  std::printf("mean = %e, var = %e\n", mean, var);
+  std::printf("[mean_and_var] mean = %e, var = %e\n", mean, var);
+
+  {
+    const auto stats = mtk::histo::utils::calc_stats(vec);
+    std::printf("[stats(id)] mean = %e, var = %e", stats.mean, stats.var);
+    std::cout << ", max = " << stats.max << ", min = " << stats.min << std::endl;
+  }
+  {
+    const auto stats = mtk::histo::utils::calc_stats(vec, mtk::histo::preprocess_type_t::abs);
+    std::printf("[stats(abs)] mean = %e, var = %e", stats.mean, stats.var);
+    std::cout << ", max = " << stats.max << ", min = " << stats.min << std::endl;
+  }
 }
 
 int main() {
